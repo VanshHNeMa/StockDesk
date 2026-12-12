@@ -15,8 +15,30 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 
 function e(mixed $value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function redirect(string $page = 'dashboard'): never { header('Location: index.php?page=' . rawurlencode($page)); exit; }
-function current_user(): ?array { return $_SESSION['user'] ?? null; }
+function current_user(): ?array {
+    static $synced = false;
+    if (!$synced && !empty($_SESSION['user']['user_id'])) {
+        $synced = true;
+        global $pdo;
+        $stmt = $pdo->prepare('SELECT user_id, full_name, email, role, status FROM users WHERE user_id = ? LIMIT 1');
+        $stmt->execute([(int)$_SESSION['user']['user_id']]);
+        $fresh = $stmt->fetch();
+        if (!$fresh || $fresh['status'] !== 'active') {
+            $_SESSION = [];
+            return null;
+        }
+        $_SESSION['user'] = $fresh;
+    }
+    return $_SESSION['user'] ?? null;
+}
 function require_login(): void { if (!current_user()) { header('Location: login.php'); exit; } }
+function require_api_login(): void {
+    if (!current_user()) {
+        http_response_code(401);
+        echo json_encode(['error' => 'Authentication required.']);
+        exit;
+    }
+}
 function require_role(string ...$roles): void {
     require_login();
     if (!in_array((string)(current_user()['role'] ?? ''), $roles, true)) { http_response_code(403); exit('You do not have permission to perform this action.'); }

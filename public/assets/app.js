@@ -21,6 +21,9 @@
       root.setAttribute('data-theme', next);
       localStorage.setItem('stockdesk-theme', next);
       syncIcon();
+      if (typeof window.__stockdeskRenderCharts === 'function') {
+        window.__stockdeskRenderCharts();
+      }
     });
   }
 
@@ -112,7 +115,11 @@
         html += '<div class="drawer-stat"><small>On Hand</small><strong>' + onHand + '</strong></div>';
         html += '<div class="drawer-stat"><small>Forecasted</small><strong>' + forecast + '</strong></div>';
         html += '<div class="drawer-stat"><small>Selling Price</small><strong>₹' + Number(p.selling_price).toFixed(2) + '</strong></div>';
-        html += '<div class="drawer-stat"><small>Cost Price</small><strong>₹' + Number(p.purchase_price).toFixed(2) + '</strong></div>';
+        if (data.can_edit && p.purchase_price != null) {
+          html += '<div class="drawer-stat"><small>Cost Price</small><strong>₹' + Number(p.purchase_price).toFixed(2) + '</strong></div>';
+        } else {
+          html += '<div class="drawer-stat"><small>Minimum Stock</small><strong>' + Number(p.minimum_stock) + '</strong></div>';
+        }
         html += '</div>';
 
         if (p.description) {
@@ -125,7 +132,8 @@
         } else {
           html += '<div class="d-grid gap-2">';
           data.suppliers.forEach(function (s) {
-            html += '<div class="drawer-stat d-flex justify-content-between align-items-center"><span><b>' + escHtml(s.supplier_name) + '</b><small>' + escHtml(s.phone || s.email || '') + '</small></span><strong>₹' + Number(s.supplier_price).toFixed(2) + '</strong></div>';
+            const supPrice = (data.can_edit && s.supplier_price != null) ? '<strong>₹' + Number(s.supplier_price).toFixed(2) + '</strong>' : '';
+            html += '<div class="drawer-stat d-flex justify-content-between align-items-center"><span><b>' + escHtml(s.supplier_name) + '</b><small>' + escHtml(s.phone || s.email || '') + '</small></span>' + supPrice + '</div>';
           });
           html += '</div>';
         }
@@ -138,7 +146,8 @@
           } else {
             html += '<div class="d-grid gap-1">';
             data.purchases.forEach(function (pu) {
-              html += '<a class="cmd-item border" href="index.php?page=purchase-' + Number(pu.purchase_id) + '"><div><b>PO #' + Number(pu.purchase_id) + ' · ' + escHtml(pu.supplier_name) + '</b><small>' + Number(pu.quantity) + ' units @ ₹' + Number(pu.unit_price).toFixed(2) + '</small></div><span class="status status-' + escHtml(pu.status) + '">' + escHtml(pu.status) + '</span></a>';
+              const rateText = (data.can_edit && pu.unit_price != null) ? ' @ ₹' + Number(pu.unit_price).toFixed(2) : '';
+              html += '<a class="cmd-item border" href="index.php?page=purchase-' + Number(pu.purchase_id) + '"><div><b>PO #' + Number(pu.purchase_id) + ' · ' + escHtml(pu.supplier_name) + '</b><small>' + Number(pu.quantity) + ' units' + rateText + '</small></div><span class="status status-' + escHtml(pu.status) + '">' + escHtml(pu.status) + '</span></a>';
             });
             html += '</div>';
           }
@@ -318,6 +327,196 @@
     });
   }
 
+  // Dashboard Interactive Charts (Chart.js)
+  const chartInstances = [];
+  function renderDashboardCharts() {
+    const payloadEl = document.getElementById('dashboard-charts-data');
+    if (!payloadEl || typeof window.Chart === 'undefined') return;
+
+    while (chartInstances.length) {
+      const c = chartInstances.pop();
+      if (c && typeof c.destroy === 'function') c.destroy();
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(payloadEl.textContent || '{}');
+    } catch (e) {
+      return;
+    }
+
+    const styles = getComputedStyle(document.documentElement);
+    const ink = (styles.getPropertyValue('--muted') || '#64748b').trim();
+    const grid = (styles.getPropertyValue('--line') || '#e2e8f0').trim();
+    const primary = (styles.getPropertyValue('--primary') || '#ea580c').trim();
+    const teal = (styles.getPropertyValue('--teal') || '#0d9488').trim();
+    const info = (styles.getPropertyValue('--info') || '#2563eb').trim();
+    const amber = (styles.getPropertyValue('--amber') || '#d97706').trim();
+    const palette = [primary, teal, info, amber, '#8b5cf6', '#ec4899'];
+
+    const fmtInr = function (v) {
+      return '₹' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+    };
+
+    if (payload.role === 'admin') {
+      const cashflowEl = document.getElementById('chart-cashflow');
+      if (cashflowEl && Array.isArray(payload.monthly_cashflow)) {
+        const rows = payload.monthly_cashflow;
+        chartInstances.push(new window.Chart(cashflowEl, {
+          type: 'bar',
+          data: {
+            labels: rows.map(function (r) { return r.short; }),
+            datasets: [
+              { label: 'Revenue', data: rows.map(function (r) { return r.revenue; }), backgroundColor: primary, borderRadius: 6 },
+              { label: 'Purchase Spend', data: rows.map(function (r) { return r.spend; }), backgroundColor: info, borderRadius: 6 },
+              { label: 'Est. Profit', data: rows.map(function (r) { return r.profit; }), type: 'line', borderColor: teal, backgroundColor: teal, tension: 0.3, borderWidth: 2.5, pointRadius: 3 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: ink, boxWidth: 12, font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: ink, font: { size: 11 } }, grid: { display: false } },
+              y: { beginAtZero: true, ticks: { color: ink, font: { size: 11 }, callback: fmtInr }, grid: { color: grid } }
+            }
+          }
+        }));
+      }
+
+      const dailyEl = document.getElementById('chart-daily-sales');
+      if (dailyEl && Array.isArray(payload.daily_sales)) {
+        const rows = payload.daily_sales;
+        chartInstances.push(new window.Chart(dailyEl, {
+          type: 'line',
+          data: {
+            labels: rows.map(function (r) { return r.date; }),
+            datasets: [
+              {
+                label: 'Daily Revenue',
+                data: rows.map(function (r) { return r.revenue; }),
+                borderColor: teal,
+                backgroundColor: 'rgba(13, 148, 136, 0.14)',
+                fill: true,
+                tension: 0.35,
+                borderWidth: 2.5,
+                pointRadius: 3
+              },
+              {
+                label: 'Orders',
+                data: rows.map(function (r) { return r.orders; }),
+                yAxisID: 'yOrders',
+                borderColor: primary,
+                backgroundColor: primary,
+                borderDash: [4, 4],
+                tension: 0.3,
+                borderWidth: 2,
+                pointRadius: 2
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: ink, boxWidth: 12, font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: ink, font: { size: 10 }, maxRotation: 0 }, grid: { display: false } },
+              y: { beginAtZero: true, ticks: { color: ink, font: { size: 11 }, callback: fmtInr }, grid: { color: grid } },
+              yOrders: { position: 'right', beginAtZero: true, ticks: { color: ink, precision: 0, font: { size: 10 } }, grid: { display: false } }
+            }
+          }
+        }));
+      }
+
+      const catEl = document.getElementById('chart-category-rev');
+      if (catEl && Array.isArray(payload.category_revenue)) {
+        const rows = payload.category_revenue;
+        const hasSales = rows.some(function (r) { return Number(r.revenue) > 0; });
+        chartInstances.push(new window.Chart(catEl, {
+          type: 'doughnut',
+          data: {
+            labels: rows.map(function (r) { return r.category_name; }),
+            datasets: [{
+              data: hasSales ? rows.map(function (r) { return r.revenue; }) : rows.map(function () { return 1; }),
+              backgroundColor: rows.map(function (_, idx) { return hasSales ? palette[idx % palette.length] : grid; }),
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: {
+              legend: { position: 'bottom', labels: { color: ink, boxWidth: 10, font: { size: 11 } } },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) {
+                    return hasSales ? ctx.label + ': ' + fmtInr(ctx.parsed) : ctx.label + ': ₹0';
+                  }
+                }
+              }
+            }
+          }
+        }));
+      }
+
+      const movEl = document.getElementById('chart-movements');
+      if (movEl && Array.isArray(payload.movement_mix) && payload.movement_mix.length) {
+        const rows = payload.movement_mix;
+        chartInstances.push(new window.Chart(movEl, {
+          type: 'bar',
+          data: {
+            labels: rows.map(function (r) { return String(r.transaction_type).replace(/_/g, ' '); }),
+            datasets: [{
+              label: 'Units',
+              data: rows.map(function (r) { return Number(r.units); }),
+              backgroundColor: rows.map(function (r) {
+                return String(r.transaction_type).endsWith('_in') ? teal : primary;
+              }),
+              borderRadius: 6
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { beginAtZero: true, ticks: { color: ink, precision: 0, font: { size: 11 } }, grid: { color: grid } },
+              y: { ticks: { color: ink, font: { size: 11 } }, grid: { display: false } }
+            }
+          }
+        }));
+      }
+    } else if (payload.role === 'staff') {
+      const staffEl = document.getElementById('chart-staff-activity');
+      if (staffEl && Array.isArray(payload.staff_daily)) {
+        const rows = payload.staff_daily;
+        chartInstances.push(new window.Chart(staffEl, {
+          type: 'bar',
+          data: {
+            labels: rows.map(function (r) { return r.date; }),
+            datasets: [
+              { label: 'Units Sold', data: rows.map(function (r) { return r.units; }), backgroundColor: primary, borderRadius: 6 },
+              { label: 'Completed Orders', data: rows.map(function (r) { return r.orders; }), type: 'line', borderColor: teal, backgroundColor: teal, tension: 0.3, borderWidth: 2.5, pointRadius: 3 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: ink, boxWidth: 12, font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: ink, font: { size: 11 } }, grid: { display: false } },
+              y: { beginAtZero: true, ticks: { color: ink, precision: 0, font: { size: 11 } }, grid: { color: grid } }
+            }
+          }
+        }));
+      }
+    }
+  }
+  window.__stockdeskRenderCharts = renderDashboardCharts;
+  renderDashboardCharts();
+
   if (typeof window.jQuery === 'undefined') return;
   const $ = window.jQuery;
   const csrfMeta = document.querySelector('meta[name="csrf-token"]');
@@ -359,10 +558,11 @@
             .appendTo(tr);
           $('<td>').append($('<span class="sku-pill">').text(p.sku)).appendTo(tr);
           $('<td>').text(p.category_name).appendTo(tr);
-          $('<td>')
-            .append($('<b>').text('₹' + Number(p.selling_price).toFixed(2)))
-            .append($('<small>').text('Cost ₹' + Number(p.purchase_price).toFixed(2)))
-            .appendTo(tr);
+          const priceTd = $('<td>').append($('<b>').text('₹' + Number(p.selling_price).toFixed(2)));
+          if (response.can_edit && p.purchase_price != null) {
+            priceTd.append($('<small>').text('Cost ₹' + Number(p.purchase_price).toFixed(2)));
+          }
+          priceTd.appendTo(tr);
           const isLow = Number(p.quantity) <= Number(p.minimum_stock);
           const stockTd = $('<td>').toggleClass('text-danger fw-bold', isLow);
           stockTd.append(document.createTextNode(Number(p.quantity) + ' '));
@@ -385,10 +585,16 @@
     }, 180);
   });
 
+  $('input[name="unit_price"]').on('input', function () {
+    $(this).removeAttr('data-autofilled');
+  });
+
   $('select[name="product_id"]').on('change', function () {
     const selected = this.options[this.selectedIndex];
     const field = $(this).closest('form').find('input[name="unit_price"]');
-    if (selected && selected.dataset.price && field.length && !field.val()) field.val(selected.dataset.price);
+    if (selected && selected.dataset.price && field.length && (!field.val() || field.attr('data-autofilled') === '1')) {
+      field.val(selected.dataset.price).attr('data-autofilled', '1');
+    }
   });
 
   $('select[name="supplier_id"]').on('change', function () {

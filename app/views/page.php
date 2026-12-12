@@ -7,25 +7,25 @@ $badge = fn($s) => '<span class="status status-' . e($s) . '">' . e(ucfirst(str_
 $empty = fn($label) => '<div class="empty-state">No ' . e($label) . ' yet.</div>';
 $detailId = $data['id'] ?? null;
 $user = current_user();
-$firstName = $user ? explode(' ', $user['full_name'])[0] : 'Guest';
+$isAdmin = is_admin();
+$firstName = explode(' ', $user['full_name'])[0];
 ?>
 <?php switch ($page):
 case 'dashboard': ?>
   <section class="welcome-row">
     <div>
-      <div class="eyebrow">LIVE INVENTORY SNAPSHOT</div>
+      <div class="eyebrow"><?= $isAdmin ? 'EXECUTIVE INVENTORY & FINANCIAL ANALYTICS' : 'STAFF SHIFT WORKSPACE' ?></div>
       <h2>Good <?= e(date('G') < 12 ? 'morning' : (date('G') < 17 ? 'afternoon' : 'evening')) ?>, <?= e($firstName) ?>.</h2>
-      <p><?= $user ? 'Your stock operations, revenue trends, and inventory health at a glance.' : 'Browse live stock levels, product details, and inventory health. Sign in from the top bar to manage orders.' ?></p>
+      <p><?= $isAdmin ? 'Revenue, profit margins, procurement spend, and inventory health at a glance.' : 'Your daily sales activity, pending fulfillments, and live stock availability.' ?></p>
     </div>
-    <?php if ($user): ?>
-      <div class="d-flex gap-2 flex-wrap">
-        <?php if (is_admin()): ?>
-          <a class="btn btn-light" href="index.php?page=products">＋ Add product</a>
-        <?php endif; ?>
-        <a class="btn btn-light" href="index.php?page=purchases">↓ New receipt</a>
-        <a class="btn btn-primary" href="index.php?page=sales">↑ New sale</a>
-      </div>
-    <?php endif; ?>
+    <div class="d-flex gap-2 flex-wrap">
+      <?php if ($isAdmin): ?>
+        <a class="btn btn-light" href="index.php?page=products">＋ Add product</a>
+        <a class="btn btn-light" href="index.php?page=reports">Reports</a>
+      <?php endif; ?>
+      <a class="btn btn-light" href="index.php?page=purchases">↓ New receipt</a>
+      <a class="btn btn-primary" href="index.php?page=sales">↑ New sale</a>
+    </div>
   </section>
 
   <!-- Odoo-style Operations Cards -->
@@ -73,101 +73,315 @@ case 'dashboard': ?>
     </article>
   </section>
 
-  <!-- KPI Stat Cards -->
-  <section class="stat-grid" aria-label="Key metrics">
-    <article class="stat-card">
-      <div class="kpi-top"><span>Total revenue</span><i class="bi bi-currency-rupee kpi-icon orange" aria-hidden="true"></i></div>
-      <strong><?= $money($data['stats']['total_revenue']) ?></strong>
-      <small>Today: <?= $money($data['stats']['today']) ?></small>
-    </article>
-    <article class="stat-card">
-      <div class="kpi-top"><span>Active products</span><i class="bi bi-box-seam kpi-icon teal" aria-hidden="true"></i></div>
-      <strong><?= number_format($data['stats']['products']) ?></strong>
-      <small><?= number_format($data['stats']['units']) ?> units on hand</small>
-    </article>
-    <article class="stat-card">
-      <div class="kpi-top"><span>Inventory value</span><i class="bi bi-wallet2 kpi-icon blue" aria-hidden="true"></i></div>
-      <strong><?= $money($data['stats']['value']) ?></strong>
-      <small>At recorded cost price</small>
-    </article>
-    <article class="stat-card warning">
-      <div class="kpi-top"><span>Low stock items</span><i class="bi bi-exclamation-triangle kpi-icon amber" aria-hidden="true"></i></div>
-      <strong><?= number_format($data['stats']['low']) ?></strong>
-      <small>At or below minimum</small>
-    </article>
-    <article class="stat-card">
-      <div class="kpi-top"><span>Total sales orders</span><i class="bi bi-receipt kpi-icon slate" aria-hidden="true"></i></div>
-      <strong><?= number_format($data['stats']['total_orders']) ?></strong>
-      <small><?= number_format($data['ops']['total_movements']) ?> ledger movements</small>
-    </article>
-  </section>
-
-  <!-- Visual Charts Row -->
-  <div class="charts-grid mb-3">
-    <section class="panel mb-0">
-      <div class="panel-heading">
-        <div><h3>Monthly revenue</h3><p>Completed sales performance (last 6 months).</p></div>
-        <span class="sku-pill">6M</span>
-      </div>
-      <?php
-        $months = $data['monthly_sales'];
-        $maxRev = max(1, ...array_map(fn($m) => (float)$m['revenue'], $months ?: [['revenue' => 1]]));
-      ?>
-      <?php if (!$months): ?>
-        <?= $empty('completed sales data') ?>
-      <?php else: ?>
-        <div class="vbar-chart" role="img" aria-label="Monthly revenue bar chart">
-          <?php foreach ($months as $m):
-            $h = max(6, round(((float)$m['revenue'] / $maxRev) * 100));
-          ?>
-            <div class="vbar-col" title="<?= e($m['label']) ?>: <?= $money($m['revenue']) ?>">
-              <div class="vbar-value"><?= $money($m['revenue']) ?></div>
-              <div class="vbar-track"><div class="vbar-fill" style="height: <?= $h ?>%"></div></div>
-              <div class="vbar-label"><?= e($m['label']) ?></div>
-            </div>
-          <?php endforeach; ?>
-        </div>
-      <?php endif; ?>
+  <?php if ($isAdmin): ?>
+    <?php
+      $thisMo = $data['stats']['this_month_revenue'];
+      $lastMo = $data['stats']['last_month_revenue'];
+      $momText = $lastMo > 0
+        ? sprintf('%+.1f%% vs last mo', (($thisMo - $lastMo) / $lastMo) * 100)
+        : 'This mo: ' . $money($thisMo);
+    ?>
+    <!-- Admin Executive KPI Cards -->
+    <section class="stat-grid" aria-label="Key metrics">
+      <article class="stat-card">
+        <div class="kpi-top"><span>Total revenue</span><i class="bi bi-currency-rupee kpi-icon orange" aria-hidden="true"></i></div>
+        <strong><?= $money($data['stats']['total_revenue']) ?></strong>
+        <small>Today: <?= $money($data['stats']['today']) ?> · <?= e($momText) ?></small>
+      </article>
+      <article class="stat-card">
+        <div class="kpi-top"><span>Est. gross profit</span><i class="bi bi-graph-up-arrow kpi-icon teal" aria-hidden="true"></i></div>
+        <strong><?= $money($data['stats']['gross_profit']) ?></strong>
+        <small>Margin: <?= number_format($data['stats']['margin_pct'], 1) ?>% · AOV <?= $money($data['stats']['aov']) ?></small>
+      </article>
+      <article class="stat-card">
+        <div class="kpi-top"><span>Inventory value</span><i class="bi bi-wallet2 kpi-icon blue" aria-hidden="true"></i></div>
+        <strong><?= $money($data['stats']['value']) ?></strong>
+        <small>Retail value: <?= $money($data['stats']['retail_value']) ?></small>
+      </article>
+      <article class="stat-card">
+        <div class="kpi-top"><span>Purchase spend</span><i class="bi bi-bag-check kpi-icon slate" aria-hidden="true"></i></div>
+        <strong><?= $money($data['stats']['total_spend']) ?></strong>
+        <small><?= number_format($data['stats']['completed_orders']) ?> completed sales</small>
+      </article>
+      <article class="stat-card warning">
+        <div class="kpi-top"><span>Active SKUs &amp; alerts</span><i class="bi bi-exclamation-triangle kpi-icon amber" aria-hidden="true"></i></div>
+        <strong><?= number_format($data['stats']['products']) ?> <span class="muted fs-6 fw-normal">/ <?= number_format($data['stats']['low']) ?> low</span></strong>
+        <small><?= number_format($data['stats']['units']) ?> units · <?= number_format($data['ops']['total_movements']) ?> movements</small>
+      </article>
     </section>
 
-    <section class="panel mb-0">
-      <div class="panel-heading">
-        <div><h3>Stock health &amp; categories</h3><p>Active SKU distribution and units by category.</p></div>
-      </div>
-      <?php
-        $hHealthy = (int)($data['health']['healthy'] ?? 0);
-        $hLow = (int)($data['health']['low'] ?? 0);
-        $hOut = (int)($data['health']['out_of_stock'] ?? 0);
-        $hTotal = max(1, $hHealthy + $hLow + $hOut);
-      ?>
-      <div class="health-bar mb-2" role="img" aria-label="Stock health distribution">
-        <div class="health-seg healthy" style="width: <?= round(($hHealthy / $hTotal) * 100) ?>%"></div>
-        <div class="health-seg low" style="width: <?= round(($hLow / $hTotal) * 100) ?>%"></div>
-        <div class="health-seg out" style="width: <?= round(($hOut / $hTotal) * 100) ?>%"></div>
-      </div>
-      <div class="health-legend mb-3">
-        <span><i class="dot healthy"></i>In Stock (<?= $hHealthy ?>)</span>
-        <span><i class="dot low"></i>Low Stock (<?= $hLow ?>)</span>
-        <span><i class="dot out"></i>Out of Stock (<?= $hOut ?>)</span>
-      </div>
-
-      <?php
-        $maxUnits = max(1, ...array_map(fn($c) => (int)$c['units'], $data['categories_chart'] ?: [['units' => 1]]));
-        if ($data['categories_chart']):
-      ?>
-        <div class="bar-chart">
-          <?php foreach ($data['categories_chart'] as $c):
-            $pct = round(((int)$c['units'] / $maxUnits) * 100);
-          ?>
-            <div class="bar-row">
-              <div class="bar-meta"><span><?= e($c['category_name']) ?></span><strong><?= number_format((int)$c['units']) ?></strong></div>
-              <div class="bar-track"><div class="bar-fill" style="width: <?= $pct ?>%"></div></div>
-            </div>
-          <?php endforeach; ?>
+    <!-- Admin Analytics Charts Row 1 -->
+    <div class="charts-grid mb-3">
+      <section class="panel mb-0">
+        <div class="panel-heading">
+          <div><h3>Revenue, Profit &amp; Spend</h3><p>Monthly sales revenue, gross profit, and purchase spend (6M).</p></div>
+          <span class="sku-pill">6M</span>
         </div>
-      <?php endif; ?>
+        <div class="chart-box"><canvas id="chart-cashflow" aria-label="Monthly revenue, profit, and purchase spend chart"></canvas></div>
+      </section>
+
+      <section class="panel mb-0">
+        <div class="panel-heading">
+          <div><h3>Daily Sales Trend</h3><p>Daily completed revenue &amp; order volume (last 14 days).</p></div>
+          <span class="sku-pill">14D</span>
+        </div>
+        <div class="chart-box"><canvas id="chart-daily-sales" aria-label="14-day daily sales trend chart"></canvas></div>
+      </section>
+    </div>
+
+    <!-- Admin Analytics Charts Row 2 -->
+    <div class="charts-grid-3 mb-3">
+      <section class="panel mb-0">
+        <div class="panel-heading">
+          <div><h3>Revenue by Category</h3><p>Share of completed sales revenue.</p></div>
+        </div>
+        <div class="chart-box chart-box-sm"><canvas id="chart-category-rev" aria-label="Revenue by category chart"></canvas></div>
+      </section>
+
+      <section class="panel mb-0">
+        <div class="panel-heading">
+          <div><h3>30-Day Stock Movements</h3><p>Units moved by transaction type.</p></div>
+        </div>
+        <?php if (!$data['movement_mix']): ?>
+          <?= $empty('recent stock movements') ?>
+        <?php else: ?>
+          <div class="chart-box chart-box-sm"><canvas id="chart-movements" aria-label="Stock movement breakdown chart"></canvas></div>
+        <?php endif; ?>
+      </section>
+
+      <section class="panel mb-0">
+        <div class="panel-heading">
+          <div><h3>Stock Health &amp; Categories</h3><p>Active SKU availability and units on hand.</p></div>
+        </div>
+        <?php
+          $hHealthy = (int)($data['health']['healthy'] ?? 0);
+          $hLow = (int)($data['health']['low'] ?? 0);
+          $hOut = (int)($data['health']['out_of_stock'] ?? 0);
+          $hTotal = max(1, $hHealthy + $hLow + $hOut);
+        ?>
+        <div class="health-bar mb-2" role="img" aria-label="Stock health distribution">
+          <div class="health-seg healthy" style="width: <?= round(($hHealthy / $hTotal) * 100) ?>%"></div>
+          <div class="health-seg low" style="width: <?= round(($hLow / $hTotal) * 100) ?>%"></div>
+          <div class="health-seg out" style="width: <?= round(($hOut / $hTotal) * 100) ?>%"></div>
+        </div>
+        <div class="health-legend mb-3">
+          <span><i class="dot healthy"></i>In Stock (<?= $hHealthy ?>)</span>
+          <span><i class="dot low"></i>Low Stock (<?= $hLow ?>)</span>
+          <span><i class="dot out"></i>Out of Stock (<?= $hOut ?>)</span>
+        </div>
+        <?php
+          $maxUnits = max(1, ...array_map(fn($c) => (int)$c['units'], $data['categories_chart'] ?: [['units' => 1]]));
+          if ($data['categories_chart']):
+        ?>
+          <div class="bar-chart">
+            <?php foreach ($data['categories_chart'] as $c):
+              $pct = round(((int)$c['units'] / $maxUnits) * 100);
+            ?>
+              <div class="bar-row">
+                <div class="bar-meta"><span><?= e($c['category_name']) ?></span><strong><?= number_format((int)$c['units']) ?></strong></div>
+                <div class="bar-track"><div class="bar-fill" style="width: <?= $pct ?>%"></div></div>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+      </section>
+    </div>
+
+    <!-- Top Products & Business Analysis -->
+    <div class="content-grid mb-3">
+      <section class="panel mb-0">
+        <div class="panel-heading">
+          <div><h3>Top Selling Products</h3><p>Ranked by completed revenue and estimated profit.</p></div>
+          <a href="index.php?page=reports&report=top-products">Full report →</a>
+        </div>
+        <?php if (!$data['top_products']): ?>
+          <?= $empty('completed product sales') ?>
+        <?php else: ?>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Product</th><th>Units</th><th>Revenue</th><th>Est. Profit</th><th>Margin</th></tr></thead>
+              <tbody>
+                <?php foreach ($data['top_products'] as $tp):
+                  $rev = (float)$tp['revenue'];
+                  $prof = (float)$tp['profit'];
+                  $mPct = $rev > 0 ? ($prof / $rev) * 100 : 0;
+                ?>
+                  <tr>
+                    <td>
+                      <a href="#" class="product-link fw-bold" data-product-id="<?= (int)$tp['product_id'] ?>"><?= e($tp['product_name']) ?></a>
+                      <small><?= e($tp['sku']) ?></small>
+                    </td>
+                    <td><?= number_format((int)$tp['units_sold']) ?></td>
+                    <td><b><?= $money($rev) ?></b></td>
+                    <td class="<?= $prof >= 0 ? 'text-success' : 'text-danger' ?> fw-bold"><?= $money($prof) ?></td>
+                    <td><span class="sku-pill"><?= number_format($mPct, 1) ?>%</span></td>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        <?php endif; ?>
+      </section>
+
+      <section class="panel mb-0">
+        <div class="panel-heading">
+          <div><h3>Business Analysis</h3><p>Key commercial and inventory efficiency indicators.</p></div>
+        </div>
+        <div class="insight-list">
+          <div class="insight-item">
+            <span class="insight-icon orange"><i class="bi bi-trophy"></i></span>
+            <div>
+              <small>Top Customer</small>
+              <?php if ($data['insights']['top_customer']): ?>
+                <b><?= e($data['insights']['top_customer']['name']) ?></b>
+                <small><?= number_format((int)$data['insights']['top_customer']['orders']) ?> orders · <?= $money($data['insights']['top_customer']['total']) ?></small>
+              <?php else: ?>
+                <b>No completed sales yet</b>
+              <?php endif; ?>
+            </div>
+          </div>
+          <div class="insight-item">
+            <span class="insight-icon teal"><i class="bi bi-truck"></i></span>
+            <div>
+              <small>Top Supplier</small>
+              <?php if ($data['insights']['top_supplier']): ?>
+                <b><?= e($data['insights']['top_supplier']['name']) ?></b>
+                <small><?= number_format((int)$data['insights']['top_supplier']['orders']) ?> POs · <?= $money($data['insights']['top_supplier']['total']) ?></small>
+              <?php else: ?>
+                <b>No received purchases yet</b>
+              <?php endif; ?>
+            </div>
+          </div>
+          <div class="insight-item">
+            <span class="insight-icon amber"><i class="bi bi-hourglass-bottom"></i></span>
+            <div>
+              <small>Slow-Moving Stock (No Sales in 30d)</small>
+              <b><?= number_format((int)$data['insights']['dead_stock']['sku_count']) ?> active SKUs</b>
+              <small>Capital tied at cost: <?= $money($data['insights']['dead_stock']['tied_value']) ?></small>
+            </div>
+          </div>
+          <div class="insight-item">
+            <span class="insight-icon blue"><i class="bi bi-cash-coin"></i></span>
+            <div>
+              <small>Potential Unrealized Margin</small>
+              <?php $unrealized = max(0, $data['stats']['retail_value'] - $data['stats']['value']); ?>
+              <b><?= $money($unrealized) ?></b>
+              <small>Retail <?= $money($data['stats']['retail_value']) ?> vs Cost <?= $money($data['stats']['value']) ?></small>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script id="dashboard-charts-data" type="application/json"><?= json_encode([
+      'role' => 'admin',
+      'monthly_cashflow' => $data['monthly_cashflow'],
+      'daily_sales' => $data['daily_sales'],
+      'category_revenue' => $data['category_revenue'],
+      'movement_mix' => $data['movement_mix'],
+    ], JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+  <?php else: ?>
+    <!-- Staff Specialized KPI Cards (personal today sales only; no company-wide revenue or cost valuation) -->
+    <section class="stat-grid stat-grid-4" aria-label="Staff key metrics">
+      <article class="stat-card">
+        <div class="kpi-top"><span>My sales today</span><i class="bi bi-currency-rupee kpi-icon orange" aria-hidden="true"></i></div>
+        <strong><?= $money($data['staff_stats']['my_today_revenue']) ?></strong>
+        <small><?= number_format($data['staff_stats']['my_today_orders']) ?> orders · <?= number_format($data['staff_stats']['my_today_units']) ?> units today</small>
+      </article>
+      <article class="stat-card">
+        <div class="kpi-top"><span>My completed sales</span><i class="bi bi-check2-circle kpi-icon teal" aria-hidden="true"></i></div>
+        <strong><?= number_format($data['staff_stats']['my_completed_orders']) ?></strong>
+        <small><?= number_format($data['staff_stats']['my_draft_sales']) ?> open drafts created by you</small>
+      </article>
+      <article class="stat-card">
+        <div class="kpi-top"><span>Active products</span><i class="bi bi-box-seam kpi-icon blue" aria-hidden="true"></i></div>
+        <strong><?= number_format($data['stats']['products']) ?></strong>
+        <small><?= number_format($data['stats']['units']) ?> units on hand</small>
+      </article>
+      <article class="stat-card warning">
+        <div class="kpi-top"><span>Low stock items</span><i class="bi bi-exclamation-triangle kpi-icon amber" aria-hidden="true"></i></div>
+        <strong><?= number_format($data['stats']['low']) ?></strong>
+        <small>At or below minimum threshold</small>
+      </article>
     </section>
-  </div>
+
+    <!-- Staff Charts Row -->
+    <div class="charts-grid mb-3">
+      <section class="panel mb-0">
+        <div class="panel-heading">
+          <div><h3>My Sales Activity (7 Days)</h3><p>Orders completed and units dispatched by you.</p></div>
+          <span class="sku-pill">7D</span>
+        </div>
+        <div class="chart-box"><canvas id="chart-staff-activity" aria-label="Staff 7-day sales activity chart"></canvas></div>
+      </section>
+
+      <section class="panel mb-0">
+        <div class="panel-heading">
+          <div><h3>Stock Health &amp; Categories</h3><p>Active SKU availability and units by category.</p></div>
+        </div>
+        <?php
+          $hHealthy = (int)($data['health']['healthy'] ?? 0);
+          $hLow = (int)($data['health']['low'] ?? 0);
+          $hOut = (int)($data['health']['out_of_stock'] ?? 0);
+          $hTotal = max(1, $hHealthy + $hLow + $hOut);
+        ?>
+        <div class="health-bar mb-2" role="img" aria-label="Stock health distribution">
+          <div class="health-seg healthy" style="width: <?= round(($hHealthy / $hTotal) * 100) ?>%"></div>
+          <div class="health-seg low" style="width: <?= round(($hLow / $hTotal) * 100) ?>%"></div>
+          <div class="health-seg out" style="width: <?= round(($hOut / $hTotal) * 100) ?>%"></div>
+        </div>
+        <div class="health-legend mb-3">
+          <span><i class="dot healthy"></i>In Stock (<?= $hHealthy ?>)</span>
+          <span><i class="dot low"></i>Low Stock (<?= $hLow ?>)</span>
+          <span><i class="dot out"></i>Out of Stock (<?= $hOut ?>)</span>
+        </div>
+        <?php
+          $maxUnits = max(1, ...array_map(fn($c) => (int)$c['units'], $data['categories_chart'] ?: [['units' => 1]]));
+          if ($data['categories_chart']):
+        ?>
+          <div class="bar-chart">
+            <?php foreach ($data['categories_chart'] as $c):
+              $pct = round(((int)$c['units'] / $maxUnits) * 100);
+            ?>
+              <div class="bar-row">
+                <div class="bar-meta"><span><?= e($c['category_name']) ?></span><strong><?= number_format((int)$c['units']) ?></strong></div>
+                <div class="bar-track"><div class="bar-fill" style="width: <?= $pct ?>%"></div></div>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+      </section>
+    </div>
+
+    <?php if ($data['top_moving']): ?>
+      <section class="panel mb-3">
+        <div class="panel-heading">
+          <div><h3>Fast-Moving Products (30 Days)</h3><p>High-demand SKUs by units dispatched — keep shelf stock ready.</p></div>
+          <a href="index.php?page=inventory">Check inventory →</a>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Product</th><th>SKU</th><th>Units Sold (30d)</th><th>On Hand</th></tr></thead>
+            <tbody>
+              <?php foreach ($data['top_moving'] as $tm): ?>
+                <tr>
+                  <td><a href="#" class="product-link fw-bold" data-product-id="<?= (int)$tm['product_id'] ?>"><?= e($tm['product_name']) ?></a></td>
+                  <td><span class="sku-pill"><?= e($tm['sku']) ?></span></td>
+                  <td><b><?= number_format((int)$tm['units_sold']) ?></b></td>
+                  <td><?= number_format((int)$tm['on_hand']) ?></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    <?php endif; ?>
+
+    <script id="dashboard-charts-data" type="application/json"><?= json_encode([
+      'role' => 'staff',
+      'staff_daily' => $data['staff_daily'],
+    ], JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+  <?php endif; ?>
 
   <div class="content-grid">
     <section class="panel">
@@ -192,7 +406,7 @@ case 'dashboard': ?>
                   <td class="text-danger fw-bold"><?= number_format((int)$r['quantity']) ?></td>
                   <td><?= number_format((int)$r['minimum_stock']) ?></td>
                   <td><?= $badge('low') ?></td>
-                  <td><a class="btn btn-primary btn-sm" href="index.php?page=<?= $user ? 'purchases' : 'login.php' ?>"><?= $user ? 'Reorder' : 'Sign in' ?></a></td>
+                  <td><a class="btn btn-primary btn-sm" href="index.php?page=purchases">Reorder</a></td>
                 </tr>
               <?php endforeach; ?>
             </tbody>
@@ -214,16 +428,14 @@ case 'dashboard': ?>
             <div class="activity-row">
               <span class="activity-icon <?= strtolower($r['kind']) ?>"><?= $r['kind'] === 'Sale' ? '↑' : '↓' ?></span>
               <div class="activity-info">
-                <b>
-                  <?php if ($user): ?>
-                    <a href="index.php?page=<?= strtolower($r['kind']) . '-' . (int)$r['id'] ?>"><?= $r['kind'] ?> #<?= number_format((int)$r['id']) ?></a>
-                  <?php else: ?>
-                    <?= $r['kind'] ?> #<?= number_format((int)$r['id']) ?>
-                  <?php endif; ?>
-                </b>
+                <b><a href="index.php?page=<?= strtolower($r['kind']) . '-' . (int)$r['id'] ?>"><?= $r['kind'] ?> #<?= number_format((int)$r['id']) ?></a></b>
                 <small><?= e(date('d M, H:i', strtotime($r['happened']))) ?> · <?= e(ucfirst($r['status'])) ?></small>
               </div>
-              <strong><?= $money($r['amount']) ?></strong>
+              <?php if ($isAdmin || $r['amount'] !== null): ?>
+                <strong><?= $money($r['amount']) ?></strong>
+              <?php else: ?>
+                <span class="sku-pill"><?= number_format((int)($r['line_count'] ?? 0)) ?> items</span>
+              <?php endif; ?>
             </div>
           <?php endforeach; ?>
         </div>
@@ -310,7 +522,7 @@ case 'dashboard': ?>
 
       <div class="table-wrap" id="products-list-view">
         <table class="table">
-          <thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Cost / Sale</th><th>Stock</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Product</th><th>SKU</th><th>Category</th><th><?= $isAdmin ? 'Cost / Sale' : 'Selling Price' ?></th><th>Stock</th><th>Status</th><th></th></tr></thead>
           <tbody id="product-rows">
             <?php if (!$data['rows']): ?>
               <tr><td colspan="7" class="text-center muted">No products match your filter.</td></tr>
@@ -323,7 +535,7 @@ case 'dashboard': ?>
                 <td><?= e($r['category_name']) ?></td>
                 <td>
                   <b><?= $money($r['selling_price']) ?></b>
-                  <small>Cost <?= $money($r['purchase_price']) ?></small>
+                  <?php if ($isAdmin): ?><small>Cost <?= $money($r['purchase_price']) ?></small><?php endif; ?>
                 </td>
                 <td class="<?= $isLow ? 'text-danger fw-bold' : '' ?>">
                   <?= number_format((int)$r['quantity']) ?>
@@ -575,7 +787,11 @@ case 'dashboard': ?>
     <article class="stat-card"><div class="kpi-top"><span>Total purchases</span><i class="bi bi-bag kpi-icon orange"></i></div><strong><?= number_format(array_sum($data['counts'])) ?></strong><small>All purchase orders</small></article>
     <article class="stat-card"><div class="kpi-top"><span>Drafts to receive</span><i class="bi bi-hourglass-split kpi-icon amber"></i></div><strong><?= number_format($data['counts']['draft'] ?? 0) ?></strong><small>Awaiting goods receipt</small></article>
     <article class="stat-card"><div class="kpi-top"><span>Received</span><i class="bi bi-check2-circle kpi-icon teal"></i></div><strong><?= number_format($data['counts']['received'] ?? 0) ?></strong><small>Posted to inventory</small></article>
-    <article class="stat-card"><div class="kpi-top"><span>Total spend</span><i class="bi bi-currency-rupee kpi-icon blue"></i></div><strong><?= $money($data['total_spend']) ?></strong><small>Received purchases</small></article>
+    <?php if ($isAdmin): ?>
+      <article class="stat-card"><div class="kpi-top"><span>Total spend</span><i class="bi bi-currency-rupee kpi-icon blue"></i></div><strong><?= $money($data['total_spend']) ?></strong><small>Received purchases</small></article>
+    <?php else: ?>
+      <article class="stat-card"><div class="kpi-top"><span>Cancelled</span><i class="bi bi-x-circle kpi-icon slate"></i></div><strong><?= number_format($data['counts']['cancelled'] ?? 0) ?></strong><small>Cancelled purchase orders</small></article>
+    <?php endif; ?>
   </section>
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <div class="filter-tabs">
@@ -605,17 +821,17 @@ case 'dashboard': ?>
       <h3>Purchase orders</h3>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>Order</th><th>Supplier</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Order</th><th>Supplier</th><th>Date</th><th>Items</th><?php if ($isAdmin): ?><th>Total</th><?php endif; ?><th>Status</th><th></th></tr></thead>
           <tbody>
             <?php if (!$data['rows']): ?>
-              <tr><td colspan="7" class="text-center muted">No purchase orders found.</td></tr>
+              <tr><td colspan="<?= $isAdmin ? 7 : 6 ?>" class="text-center muted">No purchase orders found.</td></tr>
             <?php else: foreach ($data['rows'] as $r): ?>
               <tr>
                 <td><b>#<?= number_format($r['purchase_id']) ?></b><small><?= e($r['full_name']) ?></small></td>
                 <td><?= e($r['supplier_name']) ?><?php if (!empty($r['notes'])): ?><small><?= e($r['notes']) ?></small><?php endif; ?></td>
                 <td><?= e(date('d M Y', strtotime($r['purchase_date']))) ?></td>
                 <td><?= $r['line_count'] ?></td>
-                <td><b><?= $money($r['total']) ?></b></td>
+                <?php if ($isAdmin): ?><td><b><?= $money($r['total']) ?></b></td><?php endif; ?>
                 <td><?= $badge($r['status']) ?></td>
                 <td><a class="btn btn-light btn-sm" href="index.php?page=purchase-<?= $r['purchase_id'] ?>">Open</a></td>
               </tr>
@@ -632,7 +848,11 @@ case 'dashboard': ?>
     <article class="stat-card"><div class="kpi-top"><span>Total sales</span><i class="bi bi-receipt kpi-icon orange"></i></div><strong><?= number_format(array_sum($data['counts'])) ?></strong><small>All delivery orders</small></article>
     <article class="stat-card"><div class="kpi-top"><span>Pending drafts</span><i class="bi bi-clock kpi-icon amber"></i></div><strong><?= number_format($data['counts']['draft'] ?? 0) ?></strong><small>Awaiting completion</small></article>
     <article class="stat-card"><div class="kpi-top"><span>Completed</span><i class="bi bi-check2-circle kpi-icon teal"></i></div><strong><?= number_format($data['counts']['completed'] ?? 0) ?></strong><small>Stock deducted</small></article>
-    <article class="stat-card"><div class="kpi-top"><span>Total revenue</span><i class="bi bi-currency-rupee kpi-icon blue"></i></div><strong><?= $money($data['total_revenue']) ?></strong><small>Completed sales</small></article>
+    <?php if ($isAdmin): ?>
+      <article class="stat-card"><div class="kpi-top"><span>Total revenue</span><i class="bi bi-currency-rupee kpi-icon blue"></i></div><strong><?= $money($data['total_revenue']) ?></strong><small>Completed sales</small></article>
+    <?php else: ?>
+      <article class="stat-card"><div class="kpi-top"><span>My sales today</span><i class="bi bi-currency-rupee kpi-icon blue"></i></div><strong><?= $money($data['my_today_revenue']) ?></strong><small>Completed by you today</small></article>
+    <?php endif; ?>
   </section>
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <div class="filter-tabs">
@@ -672,7 +892,7 @@ case 'dashboard': ?>
                 <td><?= e($r['customer']) ?><?php if (!empty($r['notes'])): ?><small><?= e($r['notes']) ?></small><?php endif; ?></td>
                 <td><?= e(date('d M Y H:i', strtotime($r['sale_date']))) ?></td>
                 <td><?= $r['line_count'] ?></td>
-                <td><b><?= $money($r['total']) ?></b></td>
+                <td><?php if ($isAdmin || (int)$r['user_id'] === (int)$user['user_id']): ?><b><?= $money($r['total']) ?></b><?php else: ?><span class="muted">—</span><?php endif; ?></td>
                 <td><?= $badge($r['status']) ?></td>
                 <td><a class="btn btn-light btn-sm" href="index.php?page=sale-<?= $r['sale_id'] ?>">Open</a></td>
               </tr>

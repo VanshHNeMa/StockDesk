@@ -90,7 +90,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </form>
     <div class="auth-links mt-4">
       <span>Already have an account? <a href="login.php">Sign in</a></span>
-      <a href="index.php">← Back to overview</a>
     </div>
   </main>
   <script src="assets/app.js"></script>

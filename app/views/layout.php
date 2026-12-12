@@ -1,18 +1,17 @@
 <?php
 $user = current_user();
-$isLoggedIn = $user !== null;
 $nav = [
-    ['dashboard', 'Overview', 'bi-grid-1x2', true],
-    ['products', 'Products', 'bi-box-seam', true],
-    ['categories', 'Categories', 'bi-tags', false],
-    ['suppliers', 'Suppliers', 'bi-truck', false],
-    ['customers', 'Customers', 'bi-people', false],
-    ['inventory', 'Inventory', 'bi-clipboard-data', true],
-    ['purchases', 'Purchases', 'bi-arrow-down-circle', false],
-    ['sales', 'Sales', 'bi-arrow-up-circle', false],
-    ['transactions', 'Stock history', 'bi-clock-history', false],
-    ['reports', 'Reports', 'bi-bar-chart-line', false],
-    ['users', 'Users', 'bi-person-gear', false],
+    ['dashboard', 'Overview', 'bi-grid-1x2'],
+    ['products', 'Products', 'bi-box-seam'],
+    ['categories', 'Categories', 'bi-tags'],
+    ['suppliers', 'Suppliers', 'bi-truck'],
+    ['customers', 'Customers', 'bi-people'],
+    ['inventory', 'Inventory', 'bi-clipboard-data'],
+    ['purchases', 'Purchases', 'bi-arrow-down-circle'],
+    ['sales', 'Sales', 'bi-arrow-up-circle'],
+    ['transactions', 'Stock history', 'bi-clock-history'],
+    ['reports', 'Reports', 'bi-bar-chart-line'],
+    ['users', 'Users', 'bi-person-gear'],
 ];
 ?><!doctype html>
 <html lang="en">
@@ -34,9 +33,8 @@ $nav = [
       </a>
       <div class="nav-label">WORKSPACE</div>
       <nav>
-        <?php foreach ($nav as [$key, $label, $icon, $isPublic]):
-          if (!$isLoggedIn && !$isPublic) continue;
-          if ($isLoggedIn && in_array($key, ['categories', 'suppliers', 'reports', 'users'], true) && !is_admin()) continue;
+        <?php foreach ($nav as [$key, $label, $icon]):
+          if (in_array($key, ['categories', 'suppliers', 'reports', 'users'], true) && !is_admin()) continue;
         ?>
           <a class="nav-link <?= $page === $key ? 'active' : '' ?>" href="index.php?page=<?= $key ?>" title="<?= e($label) ?>">
             <i class="bi <?= $icon ?> nav-icon" aria-hidden="true"></i>
@@ -45,24 +43,17 @@ $nav = [
         <?php endforeach; ?>
       </nav>
       <div class="sidebar-bottom">
-        <?php if ($isLoggedIn): ?>
-          <div class="user-badge">
-            <div class="avatar"><?= e(strtoupper(substr($user['full_name'], 0, 1))) ?></div>
-            <div>
-              <b><?= e($user['full_name']) ?></b>
-              <small><?= e(ucfirst($user['role'])) ?></small>
-            </div>
+        <div class="user-badge">
+          <div class="avatar"><?= e(strtoupper(substr($user['full_name'], 0, 1))) ?></div>
+          <div>
+            <b><?= e($user['full_name']) ?></b>
+            <small><?= e(ucfirst($user['role'])) ?></small>
           </div>
-          <form method="post" action="logout.php">
-            <?= csrf_field() ?>
-            <button class="signout" type="submit"><i class="bi bi-box-arrow-right me-1"></i>Sign out</button>
-          </form>
-        <?php else: ?>
-          <div class="guest-note">
-            <span class="live-dot" aria-hidden="true"></span>
-            <span>Guest preview mode</span>
-          </div>
-        <?php endif; ?>
+        </div>
+        <form method="post" action="logout.php">
+          <?= csrf_field() ?>
+          <button class="signout" type="submit"><i class="bi bi-box-arrow-right me-1"></i>Sign out</button>
+        </form>
       </div>
     </aside>
 
@@ -85,25 +76,23 @@ $nav = [
         </button>
 
         <div class="top-meta">
-          <?php if ($isLoggedIn): ?>
-            <div class="dropdown">
-              <button class="btn btn-primary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                <i class="bi bi-plus-lg me-1"></i>Quick create
-              </button>
-              <ul class="dropdown-menu dropdown-menu-end quick-menu">
-                <li><a class="dropdown-item" href="index.php?page=sales"><i class="bi bi-arrow-up-circle"></i> New Sale</a></li>
-                <li><a class="dropdown-item" href="index.php?page=purchases"><i class="bi bi-arrow-down-circle"></i> New Purchase Order</a></li>
-                <li><a class="dropdown-item" href="index.php?page=customers"><i class="bi bi-person-plus"></i> New Customer</a></li>
-                <?php if (is_admin()): ?>
-                  <li><hr class="dropdown-divider"></li>
-                  <li><a class="dropdown-item" href="index.php?page=products"><i class="bi bi-box-seam"></i> New Product</a></li>
-                  <li><a class="dropdown-item" href="index.php?page=suppliers"><i class="bi bi-truck"></i> New Supplier</a></li>
-                  <li><a class="dropdown-item" href="index.php?page=categories"><i class="bi bi-tags"></i> New Category</a></li>
-                  <li><a class="dropdown-item" href="index.php?page=inventory"><i class="bi bi-sliders"></i> Stock Adjustment</a></li>
-                <?php endif; ?>
-              </ul>
-            </div>
-          <?php endif; ?>
+          <div class="dropdown">
+            <button class="btn btn-primary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+              <i class="bi bi-plus-lg me-1"></i>Quick create
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end quick-menu">
+              <li><a class="dropdown-item" href="index.php?page=sales"><i class="bi bi-arrow-up-circle"></i> New Sale</a></li>
+              <li><a class="dropdown-item" href="index.php?page=purchases"><i class="bi bi-arrow-down-circle"></i> New Purchase Order</a></li>
+              <li><a class="dropdown-item" href="index.php?page=customers"><i class="bi bi-person-plus"></i> New Customer</a></li>
+              <?php if (is_admin()): ?>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item" href="index.php?page=products"><i class="bi bi-box-seam"></i> New Product</a></li>
+                <li><a class="dropdown-item" href="index.php?page=suppliers"><i class="bi bi-truck"></i> New Supplier</a></li>
+                <li><a class="dropdown-item" href="index.php?page=categories"><i class="bi bi-tags"></i> New Category</a></li>
+                <li><a class="dropdown-item" href="index.php?page=inventory"><i class="bi bi-sliders"></i> Stock Adjustment</a></li>
+              <?php endif; ?>
+            </ul>
+          </div>
 
           <div class="notif-wrap">
             <button class="icon-btn" id="notif-toggle" type="button" aria-label="Notifications" aria-expanded="false">
@@ -168,11 +157,6 @@ $nav = [
           <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle color theme" title="Switch light/dark theme">
             <i class="bi bi-moon-stars" aria-hidden="true"></i>
           </button>
-
-          <?php if (!$isLoggedIn): ?>
-            <a class="btn btn-light btn-sm" href="login.php">Sign in</a>
-            <a class="btn btn-primary btn-sm" href="register.php">Sign up</a>
-          <?php endif; ?>
         </div>
       </header>
 
@@ -223,6 +207,9 @@ $nav = [
 
   <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <?php if ($page === 'dashboard'): ?>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <?php endif; ?>
   <script src="assets/app.js"></script>
 </body>
 </html>
